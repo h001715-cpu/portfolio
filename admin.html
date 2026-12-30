@@ -32,6 +32,14 @@ button.danger:hover{color:var(--red);background:var(--red-dim);border-color:var(
 .vid-grid{display:grid;gap:1.5rem;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 .vid-card{background:rgba(0,0,0,.4);border:1px solid var(--border);border-radius:6px;overflow:hidden;display:flex;flex-direction:column;transition:transform .2s}
 .vid-card.dragging{opacity:.4;transform:scale(.98)}
+.scene-row{display:flex;gap:.6rem;flex-wrap:wrap}
+.scene-tile{width:128px;height:72px;position:relative;background:#000;border:2px solid var(--border);border-radius:4px;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center}
+.scene-tile.on{border-color:#00b488}
+.scene-tile img{width:100%;height:100%;object-fit:cover}
+.scene-tile span{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);color:#fff;font-size:.68rem;padding:.1rem}
+.scene-paste{border-style:dashed;outline:none}
+.scene-paste:focus{border-color:#00b488}
+.scene-paste span{position:static;background:none;line-height:1.5}
 .vid-thumb{position:relative;width:100%;padding-bottom:56.25%;background:#000;border-bottom:1px solid var(--border)}
 .vid-thumb img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}
 .vid-info{padding:1rem;flex:1;display:flex;flex-direction:column}
@@ -728,8 +736,55 @@ function buildCatEditThumbHtml(cat){
   }else if(isDesign){
     return `<div><label style="margin-bottom:.3rem">썸네일 이미지 URL <span style="color:var(--text2);font-size:.72rem">(비우면 첫 번째 작품 자동 사용)</span></label><div style="display:flex;gap:.8rem;align-items:center"><input type="text" id="thumbimg-input-${cat.id}" value="${thumbImg}" placeholder="https://..." style="flex:1;margin-bottom:0;background:rgba(255,255,255,.05)" oninput="previewThumbImg('${cat.id}')"><img id="thumbimg-preview-${cat.id}" src="${thumbImg||''}" style="width:80px;height:45px;object-fit:cover;border-radius:3px;border:1px solid var(--border);background:#000;${thumbImg?'':'display:none'}"></div></div>`;
   }else{
-    return `<div style="display:flex;gap:1.5rem;align-items:flex-start"><div style="flex:1"><label style="margin-bottom:.3rem">썸네일 유튜브 영상 ID <span style="color:var(--text2);font-size:.72rem">(비워두면 플레이리스트 첫 영상)</span></label><input type="text" id="thumb-input-${cat.id}" value="${thumbId}" placeholder="예: dQw4w9WgXcQ" style="margin-bottom:0;background:rgba(255,255,255,.05)" oninput="previewThumb('${cat.id}')"></div><div style="flex-shrink:0;width:120px"><label style="margin-bottom:.3rem">미리보기</label><div style="position:relative;width:120px;padding-bottom:67px;background:#000;border:1px solid var(--border);border-radius:4px;overflow:hidden"><img id="thumb-preview-${cat.id}" src="${thumbId?'https://img.youtube.com/vi/'+thumbId+'/mqdefault.jpg':''}" style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;${thumbId?'':'display:none'}"><span id="thumb-empty-${cat.id}" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:.65rem;color:var(--text2);text-align:center;${thumbId?'display:none':''}">미리보기 없음</span></div></div></div>`;
+    return `<div style="display:flex;gap:1.5rem;align-items:flex-start"><div style="flex:1"><label style="margin-bottom:.3rem">썸네일 유튜브 영상 ID <span style="color:var(--text2);font-size:.72rem">(비워두면 플레이리스트 첫 영상)</span></label><input type="text" id="thumb-input-${cat.id}" value="${thumbId}" placeholder="예: dQw4w9WgXcQ" style="margin-bottom:0;background:rgba(255,255,255,.05)" oninput="previewThumb('${cat.id}')"></div><div style="flex-shrink:0;width:120px"><label style="margin-bottom:.3rem">미리보기</label><div style="position:relative;width:120px;padding-bottom:67px;background:#000;border:1px solid var(--border);border-radius:4px;overflow:hidden"><img id="thumb-preview-${cat.id}" src="${thumbId?'https://img.youtube.com/vi/'+thumbId+'/mqdefault.jpg':''}" style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;${thumbId?'':'display:none'}"><span id="thumb-empty-${cat.id}" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:.65rem;color:var(--text2);text-align:center;${thumbId?'display:none':''}">미리보기 없음</span></div></div></div>
+    <input type="hidden" id="thumbimg-input-${cat.id}" value="${thumbImg}">
+    <label style="margin:.8rem 0 .3rem">썸네일 고르기 <span style="color:var(--text2);font-size:.72rem">(장면을 클릭하거나, 캡처한 뒤 붙여넣기 칸을 클릭하고 Ctrl+V)</span></label>
+    <div class="scene-row" id="scene-row-${cat.id}">${sceneTilesHtml(cat.id,thumbId,thumbImg)}</div>`;
   }
+}
+
+// ── 썸네일 장면 고르기 / 캡처 붙여넣기 ─────────────────────────────────────────
+// 유튜브 기본 썸네일은 주소가 같아 캐시(2시간)에 걸린다. 장면·캡처는 주소가 달라 바로 바뀐다.
+function sceneTilesHtml(catId,vid,selected){
+  const tile=(url,src,label)=>`<div class="scene-tile${url===selected?' on':''}" data-url="${url}" onclick="pickScene('${catId}',this.dataset.url)">${src?`<img src="${src}" onload="sceneFallback(this)" onerror="sceneFallback(this)">`:''}<span>${label}</span></div>`;
+  const scene=n=>`https://img.youtube.com/vi/${vid}/maxres${n}.jpg`;
+  const isScene=u=>/^https:\/\/img\.youtube\.com\/vi\/[^/]+\/(maxres|hq)[123]\.jpg$/.test(u);
+  let html=tile('',vid?`https://img.youtube.com/vi/${vid}/mqdefault.jpg`:'','유튜브 기본');
+  if(vid)html+=[1,2,3].map(n=>{
+    const hq=scene(n).replace('maxres','hq');const url=selected===hq?hq:scene(n);
+    return tile(url,url,'장면 '+n);
+  }).join('');
+  if(selected&&!(vid&&isScene(selected)&&selected.includes('/vi/'+vid+'/')))html+=tile(selected,selected,'직접 넣은 그림');
+  return html+`<div class="scene-tile scene-paste" tabindex="0" onpaste="pasteThumb(event,'${catId}')"><span>여기 클릭 후<br>Ctrl+V</span></div>`;
+}
+// 큰 장면 그림이 없는 영상은 유튜브가 120px 회색 그림을 준다 → 작은 장면 그림으로 바꾼다
+function sceneFallback(img){
+  if(img.naturalWidth>120||!/\/maxres[123]\.jpg$/.test(img.src))return;
+  const old=img.src;img.src=old.replace('/maxres','/hq');
+  const tile=img.parentNode;tile.dataset.url=img.src;
+  const input=document.getElementById('thumbimg-input-'+tile.parentNode.id.replace('scene-row-',''));
+  if(input.value===old)input.value=img.src;
+}
+function renderScenes(catId){
+  document.getElementById('scene-row-'+catId).innerHTML=sceneTilesHtml(catId,document.getElementById('thumb-input-'+catId).value.trim(),document.getElementById('thumbimg-input-'+catId).value);
+}
+function pickScene(catId,url){document.getElementById('thumbimg-input-'+catId).value=url;renderScenes(catId);}
+async function pasteThumb(e,catId){
+  e.preventDefault();
+  const file=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));
+  if(!file)return alert('클립보드에 그림이 없습니다.\nWin+Shift+S로 장면을 캡처한 뒤 다시 Ctrl+V 해주세요.');
+  showLoading('캡처 그림을 올리는 중...');
+  try{
+    const bmp=await createImageBitmap(file);
+    const k=Math.min(1,1280/bmp.width);
+    const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);
+    cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+    const path=`assets/thumbs/${catId}-${Date.now()}.jpg`;
+    const res=await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}`,{method:'PUT',headers:{'Authorization':`token ${ghToken}`,'Content-Type':'application/json'},body:JSON.stringify({message:'Admin Panel: 썸네일 추가',content:cv.toDataURL('image/jpeg',.9).split(',')[1]})});
+    if(!res.ok){const d=await res.json();throw new Error('['+res.status+'] '+(d.message||'업로드 실패'));}
+    pickScene(catId,`https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/${path}`);
+  }catch(err){alert('❌ 그림을 올리지 못했습니다.\n\n'+err.message+'\n\n해결법: 토큰이 만료되지 않았는지 확인하고 다시 붙여넣어 주세요.');}
+  showLoading(false);
 }
 
 function toggleCatEdit(){
@@ -787,7 +842,7 @@ function removeCategoryById(catId){
   if(idx>-1){categories.splice(idx,1);videoData.categories=categories;renderTabs();markDirty();toggleCatEdit();}
 }
 
-function previewThumb(catId){const val=document.getElementById('thumb-input-'+catId).value.trim();const img=document.getElementById('thumb-preview-'+catId);const empty=document.getElementById('thumb-empty-'+catId);if(val){img.src='https://img.youtube.com/vi/'+val+'/mqdefault.jpg';img.style.display='';if(empty)empty.style.display='none';}else{img.src='';img.style.display='none';if(empty)empty.style.display='';}}
+function previewThumb(catId){pickScene(catId,'');const val=document.getElementById('thumb-input-'+catId).value.trim();const img=document.getElementById('thumb-preview-'+catId);const empty=document.getElementById('thumb-empty-'+catId);if(val){img.src='https://img.youtube.com/vi/'+val+'/mqdefault.jpg';img.style.display='';if(empty)empty.style.display='none';}else{img.src='';img.style.display='none';if(empty)empty.style.display='';}}
 function previewThumbImg(catId){
   const rawVal=document.getElementById('thumbimg-input-'+catId).value.trim();
   const converted=convertDriveUrl(rawVal);
@@ -820,6 +875,8 @@ function applyCatNames(){
     }else{
       const ti=document.getElementById('thumb-input-'+cat.id);
       if(ti){const v=ti.value.trim();if(v)cat.thumb=v;else delete cat.thumb;}
+      const si=document.getElementById('thumbimg-input-'+cat.id);
+      if(si){if(si.value)cat.thumbImg=si.value;else delete cat.thumbImg;}
     }
   });
   videoData.categories=categories;
