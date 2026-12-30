@@ -37,6 +37,8 @@ button.danger:hover{color:var(--red);background:var(--red-dim);border-color:var(
 .scene-tile.on{border-color:#00b488}
 .scene-tile img{width:100%;height:100%;object-fit:cover}
 .scene-tile span{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);color:#fff;font-size:.68rem;padding:.1rem}
+.vid-card .scene-row{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem}
+.vid-card .scene-tile{width:auto;height:auto;aspect-ratio:16/9}
 .scene-paste{border-style:dashed;outline:none}
 .scene-paste:focus{border-color:#00b488}
 .scene-paste span{position:static;background:none;line-height:1.5}
@@ -477,6 +479,7 @@ async function fetchData(){
     fileSha=data.sha;
     videoData=JSON.parse(b64Dec(data.content.replace(/\n/g,'')));
     if(!videoData.roles)videoData.roles={};
+    if(!videoData.thumbs)videoData.thumbs={};
     if(!videoData.pageContent)videoData.pageContent={};
     if(!videoData.career)videoData.career=[];
     if(!videoData.skills)videoData.skills=[];
@@ -762,13 +765,24 @@ function sceneFallback(img){
   if(img.naturalWidth>120||!/\/maxres[123]\.jpg$/.test(img.src))return;
   const old=img.src;img.src=old.replace('/maxres','/hq');
   const tile=img.parentNode;tile.dataset.url=img.src;
-  const input=document.getElementById('thumbimg-input-'+tile.parentNode.id.replace('scene-row-',''));
-  if(input.value===old)input.value=img.src;
+  const key=tile.parentNode.id.replace('scene-row-','');
+  if(document.getElementById('thumbimg-input-'+key).value===old)setThumb(key,img.src);
 }
-function renderScenes(catId){
-  document.getElementById('scene-row-'+catId).innerHTML=sceneTilesHtml(catId,document.getElementById('thumb-input-'+catId).value.trim(),document.getElementById('thumbimg-input-'+catId).value);
+// key: 카테고리 id, 또는 영상 하나면 'v_'+영상ID (영상은 고르는 즉시 videoData.thumbs에 적는다)
+function setThumb(key,url){
+  const input=document.getElementById('thumbimg-input-'+key);if(input)input.value=url;
+  if(!key.startsWith('v_'))return;
+  const vid=key.slice(2);
+  if(url)videoData.thumbs[vid]=url;else delete videoData.thumbs[vid];
+  const img=document.getElementById('vid-thumb-'+vid);if(img)img.src=url||`https://img.youtube.com/vi/${vid}/maxresdefault.jpg`;
+  markDirty();
 }
-function pickScene(catId,url){document.getElementById('thumbimg-input-'+catId).value=url;renderScenes(catId);}
+function renderScenes(key){
+  const row=document.getElementById('scene-row-'+key);if(!row)return;
+  const vid=key.startsWith('v_')?key.slice(2):document.getElementById('thumb-input-'+key).value.trim();
+  row.innerHTML=sceneTilesHtml(key,vid,document.getElementById('thumbimg-input-'+key).value);
+}
+function pickScene(key,url){setThumb(key,url);renderScenes(key);}
 async function pasteThumb(e,catId){
   e.preventDefault();
   const file=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));
@@ -918,8 +932,9 @@ async function openCat(id){
       const vid=item.snippet.resourceId.videoId;
       const title=item.snippet.title;
       const savedRole=videoData.roles[vid]||'';
+      const savedThumb=videoData.thumbs[vid]||'';
       const card=document.createElement('div');card.className='vid-card';card.dataset.vid=vid;
-      card.innerHTML=`<div class="vid-drag-handle" style="background:var(--border);color:var(--text);text-align:center;padding:.5rem;font-size:.8rem;cursor:grab;font-weight:600;user-select:none;display:flex;align-items:center;justify-content:center;gap:.5rem"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="1" y="2" width="12" height="1.5" rx=".75"/><rect x="1" y="6" width="12" height="1.5" rx=".75"/><rect x="1" y="10" width="12" height="1.5" rx=".75"/></svg> 이 영역을 드래그하여 순서 변경</div><div class="vid-thumb"><img src="https://img.youtube.com/vi/${vid}/maxresdefault.jpg" onerror="this.src='https://img.youtube.com/vi/${vid}/hqdefault.jpg'"></div><div class="vid-info"><div class="vid-title" title="${title}">${title}</div><div style="font-size:.75rem;color:var(--text2);margin-top:.2rem">ID: ${vid}</div></div><div class="vid-role-area"><label>커스텀 설명 (유튜브 설명 대신 표시)</label><textarea placeholder="비워두면 유튜브 설명 사용" oninput="updateRole('${vid}',this.value)">${savedRole}</textarea></div>`;
+      card.innerHTML=`<div class="vid-drag-handle" style="background:var(--border);color:var(--text);text-align:center;padding:.5rem;font-size:.8rem;cursor:grab;font-weight:600;user-select:none;display:flex;align-items:center;justify-content:center;gap:.5rem"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="1" y="2" width="12" height="1.5" rx=".75"/><rect x="1" y="6" width="12" height="1.5" rx=".75"/><rect x="1" y="10" width="12" height="1.5" rx=".75"/></svg> 이 영역을 드래그하여 순서 변경</div><div class="vid-thumb"><img id="vid-thumb-${vid}" src="${savedThumb||`https://img.youtube.com/vi/${vid}/maxresdefault.jpg`}" onerror="this.src='https://img.youtube.com/vi/${vid}/hqdefault.jpg'"></div><div class="vid-info"><div class="vid-title" title="${title}">${title}</div><div style="font-size:.75rem;color:var(--text2);margin-top:.2rem">ID: ${vid}</div></div><div class="vid-role-area"><label>썸네일 고르기 <span style="color:var(--text2);font-size:.72rem">(클릭 또는 캡처 붙여넣기)</span></label><input type="hidden" id="thumbimg-input-v_${vid}" value="${savedThumb}"><div class="scene-row" id="scene-row-v_${vid}" style="margin-bottom:1rem">${sceneTilesHtml('v_'+vid,vid,savedThumb)}</div><label>커스텀 설명 (유튜브 설명 대신 표시)</label><textarea placeholder="비워두면 유튜브 설명 사용" oninput="updateRole('${vid}',this.value)">${savedRole}</textarea></div>`;
       card.querySelector('.vid-drag-handle').addEventListener('mousedown',()=>{card.draggable=true;});
       card.addEventListener('dragstart',()=>card.classList.add('dragging'));
       card.addEventListener('dragend',()=>{card.classList.remove('dragging');card.draggable=false;updateSortOrder();});

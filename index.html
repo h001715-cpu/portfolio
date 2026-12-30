@@ -427,7 +427,7 @@ a, button, .cat-card, .vid-item, .ptab, .burger, .back-btn, input, textarea, .lb
 
 <script>
 gsap.registerPlugin(ScrollTrigger);
-var categories=[],catProjs=[],lbIdx=0,YT_API_KEY='',customRoles={},customOrder={};
+var categories=[],catProjs=[],lbIdx=0,YT_API_KEY='',customRoles={},customThumbs={},customOrder={};
 history.replaceState({view:'home'}, '', location.pathname);
 window.addEventListener('popstate', function(e){
     var s = e.state;
@@ -450,7 +450,7 @@ fetch('https://raw.githubusercontent.com/h001715-cpu/portfolio/main/videos.json?
   .then(function(data){
     YT_API_KEY=data.apiKey;
     categories=data.categories;
-    customRoles=data.roles||{};
+    customRoles=data.roles||{};customThumbs=data.thumbs||{};
     customOrder=data.sortOrder||{};
     var az=document.getElementById('ab-zoom-wrap');
     var ap=document.getElementById('ab-photo');
@@ -591,7 +591,7 @@ function closePdfModal(){
 document.getElementById('pdf-modal-close').addEventListener('click',closePdfModal);
 document.getElementById('pdf-modal').addEventListener('click',function(e){if(e.target===this)closePdfModal();});
 
-function buildVidGrid(list){var g=document.getElementById('vid-grid');g.innerHTML='';list.forEach(function(p,i){var th='https://img.youtube.com/vi/'+p.vid+'/maxresdefault.jpg',el=document.createElement('div');el.className='vid-item rv-s'+(p.short?' short':'');var dsc=p.desc?'<div class="vid-desc">'+p.desc.replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</div>':'';el.innerHTML='<div class="vid-thumb-box"><img src="'+th+'" alt="'+p.title+'" loading="lazy" onerror="this.src=\'https://img.youtube.com/vi/'+p.vid+'/hqdefault.jpg\'"><div class="play-ic"><svg width="16" height="16" viewBox="0 0 16 16" fill="white"><path d="M5 3l9 5-9 5V3z"/></svg></div></div><div class="vid-info-box"><div class="vid-ttl">'+p.title+'</div>'+dsc+'</div>';(function(idx){el.addEventListener('click',function(){openLb(idx)})})(i);g.appendChild(el)})}
+function buildVidGrid(list){var g=document.getElementById('vid-grid');g.innerHTML='';list.forEach(function(p,i){var th=customThumbs[p.vid]||'https://img.youtube.com/vi/'+p.vid+'/maxresdefault.jpg',el=document.createElement('div');el.className='vid-item rv-s'+(p.short?' short':'');var dsc=p.desc?'<div class="vid-desc">'+p.desc.replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</div>':'';el.innerHTML='<div class="vid-thumb-box"><img src="'+th+'" alt="'+p.title+'" loading="lazy" onerror="this.src=\'https://img.youtube.com/vi/'+p.vid+'/hqdefault.jpg\'"><div class="play-ic"><svg width="16" height="16" viewBox="0 0 16 16" fill="white"><path d="M5 3l9 5-9 5V3z"/></svg></div></div><div class="vid-info-box"><div class="vid-ttl">'+p.title+'</div>'+dsc+'</div>';(function(idx){el.addEventListener('click',function(){openLb(idx)})})(i);g.appendChild(el)})}
 
 document.getElementById('back-btn').addEventListener('click',function(){history.back()});
 
